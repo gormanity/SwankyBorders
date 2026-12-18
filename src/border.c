@@ -1,4 +1,5 @@
 #include "border.h"
+#include "events.h"
 #include "hashtable.h"
 #include "misc/extern.h"
 #include "windows.h"
@@ -174,6 +175,7 @@ void border_create_window(struct border* border, CGRect frame, bool unmanaged, b
 }
 
 void border_update_internal(struct border* border, struct settings* settings) {
+  if (mission_control_active()) return;
   if (border->external_proxy_wid) return;
 
   int cid = border->cid;
@@ -226,7 +228,6 @@ void border_update_internal(struct border* border, struct settings* settings) {
 
   if (!border->is_proxy) {
     CGAffineTransform transform = CGAffineTransformIdentity;
-    border->overview_bounds = CGRectZero;
     transform.tx = -border->origin.x;
     transform.ty = -border->origin.y;
     SLSTransactionSetWindowTransform(transaction,
@@ -381,7 +382,8 @@ void border_hide(struct border* border) {
 
 void border_unhide(struct border* border) {
   pthread_mutex_lock(&border->mutex);
-  if (border->too_small
+  if (mission_control_active()
+      || border->too_small
       || border->external_proxy_wid
       || (!border->sticky && !is_space_visible(border->cid, border->sid))) {
     pthread_mutex_unlock(&border->mutex);

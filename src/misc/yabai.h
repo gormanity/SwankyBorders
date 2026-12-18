@@ -4,6 +4,7 @@
 
 #ifdef _YABAI_INTEGRATION
 #include "extern.h"
+#include "../events.h"
 #include "../windows.h"
 #include "../mach.h"
 #include <CoreVideo/CoreVideo.h>
@@ -57,6 +58,10 @@ static CVReturn track_transform(CVDisplayLinkRef display_link, const CVTimeStamp
 
 static void* yabai_proxy_begin_proc(void* context) {
   struct yabai_proxy_payload* info = context;
+  if (mission_control_active()) {
+    free(info);
+    return NULL;
+  }
   struct border* proxy = info->proxy;
   pthread_mutex_lock(&proxy->mutex);
 

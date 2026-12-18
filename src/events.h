@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 
 #define EVENT_WINDOW_UPDATE  723
 
@@ -18,4 +19,5 @@
 
 #define EVENT_FRONT_CHANGE   1508
 
+bool mission_control_active(void);
 void events_register(int cid);

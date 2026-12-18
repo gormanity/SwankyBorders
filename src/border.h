@@ -77,7 +77,6 @@ struct border {
   CGPoint origin;
   CGRect frame;
   CGRect target_bounds;
-  CGRect overview_bounds;
   CGRect drawing_bounds;
   CGContextRef context;
 

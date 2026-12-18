@@ -5,8 +5,8 @@
 SwankyBorders highlights the focused window on macOS 14 and later. It is a
 fork of [JankyBorders](https://github.com/FelixKratz/JankyBorders) by Felix Kratz.
 
-Borders follow windows as they move and resize in Mission Control, including
-when you pause or reverse a trackpad swipe. The executable is still called
+On macOS 27, borders hide as Mission Control opens and return when you
+leave the overview or cancel a swipe. The executable is still called
 `borders` and reads your existing `~/.config/borders/bordersrc`.
 
 ## Usage

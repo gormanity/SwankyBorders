@@ -11,7 +11,7 @@ borders - highlight macOS windows with SwankyBorders
 # DESCRIPTION
 
 *SwankyBorders* draws colored borders around windows on macOS 14 and later.
-Borders follow windows as they move and resize in Mission Control.
+On macOS 27, borders hide as Mission Control opens and return on exit.
 
 # OPTIONS
 

@@ -1,4 +1,6 @@
 #include "events.h"
+#include <libproc.h>
+#include <string.h>
 #include "misc/extern.h"
 #include "windows.h"
 #include "border.h"
@@ -35,6 +37,93 @@ static bool is_own_window(int cid, uint32_t wid) {
   return pid == g_pid;
 }
 
+static bool overview_active;
+
+bool mission_control_active(void) {
+  return overview_active;
+}
+
+// On macOS 27 the Spaces bar can appear before the full-display backdrop
+// during an interactive swipe. Either window is enough to hide borders.
+static bool overview_frame(int level, CGRect frame) {
+  CGDirectDisplayID display;
+  uint32_t count = 0;
+  CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+  if (CGGetDisplaysWithPoint(center, 1, &display, &count) || !count) return false;
+  CGRect screen = CGDisplayBounds(display);
+  if (level == 19) return CGRectEqualToRect(frame, screen);
+  return CGPointEqualToPoint(frame.origin, screen.origin)
+         && frame.size.width == screen.size.width
+         && frame.size.height > 0 && frame.size.height < screen.size.height;
+}
+
+static bool is_overview_window(int cid, uint32_t wid) {
+  int64_t level = 0;
+  int owner = 0;
+  pid_t pid = 0;
+  char name[64];
+  CGRect frame;
+  return !SLSGetWindowLevel(cid, wid, &level) && (level == 14 || level == 19)
+         && !SLSGetWindowOwner(cid, wid, &owner)
+         && !SLSConnectionGetPID(owner, &pid)
+         && proc_name(pid, name, sizeof(name)) > 0
+         && !strcmp(name, "WindowManager")
+         && !SLSGetWindowBounds(cid, wid, &frame)
+         && overview_frame(level, frame);
+}
+
+static bool overview_visible(void) {
+  CFArrayRef list = CGWindowListCreate(kCGWindowListOptionOnScreenOnly, 0);
+  if (!list) return false;
+  int cid = SLSMainConnectionID();
+  bool found = false;
+  for (CFIndex i = 0; i < CFArrayGetCount(list); ++i) {
+    uint32_t wid = (uint32_t)(uintptr_t)CFArrayGetValueAtIndex(list, i);
+    if (is_overview_window(cid, wid)) {
+      found = true;
+      break;
+    }
+  }
+  CFRelease(list);
+  return found;
+}
+
+// The bar can disappear without a destroy notification. Check visibility
+// only while hidden, including when a swipe reverses or displays change.
+static void check_overview_exit(void) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
+                 dispatch_get_main_queue(), ^{
+    if (overview_visible()) {
+      check_overview_exit();
+      return;
+    }
+    overview_active = false;
+    windows_draw_borders_on_current_spaces(&g_windows);
+    windows_determine_and_focus_active_window(&g_windows);
+  });
+}
+
+static void enter_overview(void) {
+  overview_active = true;
+  // Order all overlays out in one commit before the first animated frame.
+  CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
+  for (int i = 0; i < g_windows.capacity; ++i) {
+    for (struct bucket* b = g_windows.buckets[i]; b; b = b->next) {
+      struct border* border = b->value;
+      if (!border) continue;
+      if (border->proxy) border_hide(border->proxy);
+      if (!transaction) border_hide(border);
+      else if (border->wid)
+        SLSTransactionOrderWindow(transaction, border->wid, 0, border->target_wid);
+    }
+  }
+  if (transaction) {
+    SLSTransactionCommit(transaction, 0);
+    CFRelease(transaction);
+  }
+  check_overview_exit();
+}
+
 static void window_spawn_handler(uint32_t event, struct window_spawn_data* data, size_t _, int cid) {
   struct table* windows = &g_windows;
   uint32_t wid = data->wid;
@@ -43,6 +132,7 @@ static void window_spawn_handler(uint32_t event, struct window_spawn_data* data,
   if (!wid || !sid || is_own_window(cid, wid)) return;
 
   if (event == EVENT_WINDOW_CREATE) {
+    if (!overview_active && is_overview_window(cid, wid)) enter_overview();
     if (windows_window_create(windows, wid, sid)) {
       debug("Window Created: %d %d\n", wid, sid);
       windows_determine_and_focus_active_window(windows);
@@ -94,7 +184,6 @@ static void window_modify_handler(uint32_t event, uint32_t* window_id, size_t _,
 }
 
 static void front_app_handler() {
-  windows_expect_motion();
   debug("Window Focus\n");
   DELAY_ASYNC_EXEC_ON_MAIN_THREAD(50000, {
     windows_determine_and_focus_active_window(&g_windows);
@@ -109,6 +198,7 @@ static void space_handler() {
 }
 
 void events_register(int cid) {
+  if (overview_visible()) enter_overview();
   void* cid_ctx = (void*)(intptr_t)cid;
 
   SLSRegisterNotifyProc(window_modify_handler, EVENT_WINDOW_CLOSE, cid_ctx);
