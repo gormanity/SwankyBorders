@@ -2,7 +2,7 @@ borders(1)
 
 # NAME
 
-JankyBorders - A window border system for macOS
+borders - highlight macOS windows with SwankyBorders
 
 # SYNOPSIS
 
@@ -10,10 +10,8 @@ JankyBorders - A window border system for macOS
 
 # DESCRIPTION
 
-*JankyBorders* is a lightweight tool designed to add colored borders to
-user windows on macOS 14.0+. It enhances the user experience by visually
-highlighting the currently focused window without relying on the accessibility
-API, thereby being faster than comparable tools.
+*SwankyBorders* draws colored borders around windows on macOS 14 and later.
+Borders follow windows as they move and resize in Mission Control.
 
 # OPTIONS
 
@@ -85,10 +83,8 @@ could be issued.
 	A comma separated list of application names. This argument should be
 	quoted.
 
-# BUGS
+# UPSTREAM
 
-Report them at https://github.com/FelixKratz/JankyBorders/issues.
+SwankyBorders is based on JankyBorders by Felix Kratz.
 
-# MAINTAINERS
-
-Felix Kratz <felix.kratz@tu-dortmund.de>
+https://github.com/FelixKratz/JankyBorders

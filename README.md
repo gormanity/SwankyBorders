@@ -1,23 +1,31 @@
-# JankyBorders
+# SwankyBorders
 
 <img align="right" width="50%" src="images/screenshot.png" alt="Screenshot">
 
-*JankyBorders* is a lightweight tool designed to add colored borders to
-user windows on macOS 14.0+. It enhances the user experience by visually
-highlighting the currently focused window without relying on the accessibility
-API, thereby being faster than comparable tools.
+SwankyBorders highlights the focused window on macOS 14 and later. It is a
+fork of [JankyBorders](https://github.com/FelixKratz/JankyBorders) by Felix Kratz.
+
+Borders follow windows as they move and resize in Mission Control, including
+when you pause or reverse a trackpad swipe. The executable is still called
+`borders` and reads your existing `~/.config/borders/bordersrc`.
 
 ## Usage
-### Install
-The binary can be made available by installing it through Homebrew:
+### Build from source
+
+With the Xcode Command Line Tools installed, run these commands from the
+repository root:
+
 ```bash
-brew tap FelixKratz/formulae
-brew install borders
+make
+./bin/borders --version
 ```
 
-For a comprehensive overview of all available options and commands, consult the
-man page: `man borders`. A rendered version of the man page is available in the
-[Wiki](https://github.com/FelixKratz/JankyBorders/wiki/Man-Page).
+Stop any running instance of `borders` before starting `./bin/borders`.
+Both projects use the same control channel, so a second instance can send
+options to the first one instead of starting SwankyBorders.
+
+For the startup examples below, use the absolute path to this build or put
+its `bin` directory first on your startup environment's `PATH`.
 
 ### Bootstrap with yabai
 For example, if you are using `yabai`, you could add:
@@ -34,14 +42,8 @@ after-startup-command = [
   'exec-and-forget borders active_color=0xffe1e3e4 inactive_color=0xff494d64 width=5.0'
 ]
 ```
-to you `aerospace.toml`. This will start borders with the specified options
+to your `aerospace.toml`. This will start borders with the specified options
 along with AeroSpace.
-
-### Bootstrap with brew
-If you want to run this as a separate service, you could use:
-```bash
-brew services start borders
-```
 
 ### Configuring the appearance
 You can either configure the appearance directly when starting the borders
@@ -49,8 +51,8 @@ process (as shown in "Bootstrap with yabai") or use a configuration file.
 The appearance can be adapted at any point in time.
 
 #### Using a configuration file (Optional)
-If the primary `borders` process is started without any arguments (or launched
-as a service by brew), it will search for a file at
+If the primary `borders` process is started without any arguments,
+it will search for a file at
 `~/.config/borders/bordersrc` and execute it on launch if found.
 
 An example configuration file could look like this:
@@ -75,5 +77,6 @@ with any combination of the available options will update the properties of
 the already running instance.
 
 ## Documentation
-Local documentation is available as `man borders` and as a rendered version in
-the [Wiki](https://github.com/FelixKratz/JankyBorders/wiki/Man-Page).
+
+Read the [manual](docs/borders.1.scd) or run `man ./docs/borders.1` from the
+repository root.

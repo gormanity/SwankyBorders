@@ -53,7 +53,7 @@ static bool parse_color(struct color_style* style, char* token) {
     style->gradient.direction = TR_TO_BL;
     return true;
   }
-  else printf("[?] Borders: Invalid color argument color%s\n", token);
+  else printf("[?] SwankyBorders: Invalid color argument color%s\n", token);
 
   return false;
 }
@@ -130,7 +130,7 @@ uint32_t parse_settings(struct settings* settings, int count, char** arguments) 
       update_mask |= BORDER_UPDATE_MASK_SETTING;
     }
     else {
-      printf("[?] Borders: Invalid argument '%s'\n", arguments[i]);
+      printf("[?] SwankyBorders: Invalid argument '%s'\n", arguments[i]);
     }
   }
   return update_mask;
