@@ -67,6 +67,7 @@ struct border {
 
   bool focused;
   bool needs_redraw;
+  uint64_t pending_update;
   bool too_small;
   bool sticky;
 
@@ -104,6 +105,7 @@ struct border* border_create();
 void border_destroy(struct border* border);
 
 void border_move(struct border* border);
+void border_space_change_begin(void);
 void border_update(struct border* border, bool try_async);
 void border_hide(struct border* border);
 void border_unhide(struct border* border);

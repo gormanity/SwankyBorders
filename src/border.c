@@ -7,6 +7,7 @@
 #include <time.h>
 
 extern struct settings g_settings;
+extern struct table g_windows;
 
 struct settings* border_get_settings(struct border* border) {
   assert(pthread_main_np() != 0);
@@ -275,19 +276,6 @@ void border_update_internal(struct border* border, struct settings* settings) {
   if (disabled_update) SLSReenableUpdate(cid);
 }
 
-static void* border_update_async_proc(void* context) {
-  struct {
-    struct border* border;
-    struct settings settings;
-  }* payload = context;
-
-  pthread_mutex_lock(&payload->border->mutex);
-  border_update_internal(payload->border, &payload->settings);
-  pthread_mutex_unlock(&payload->border->mutex);
-  free(payload);
-  return NULL;
-}
-
 void border_init(struct border* border, int cid) {
   memset(border, 0, sizeof(struct border));
   pthread_mutexattr_t mattr;
@@ -340,34 +328,42 @@ void border_move(struct border* border) {
   border->origin = origin;
 }
 
-void border_update(struct border* border, bool try_async) {
-  pthread_mutex_lock(&border->mutex);
-  struct settings* settings = border_get_settings(border);
-  border_update_internal(border, settings);
-  pthread_mutex_unlock(&border->mutex);
-  return;
+static dispatch_time_t space_settle_deadline;
 
-  if (!border->wid || !try_async) {
-    border_update_internal(border, settings);
-    pthread_mutex_unlock(&border->mutex);
+void border_space_change_begin(void) {
+  space_settle_deadline = dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC);
+}
+
+static bool space_changing(void) {
+  return dispatch_time(DISPATCH_TIME_NOW, 0) < space_settle_deadline;
+}
+
+void border_update(struct border* border, bool try_async) {
+  // An instant Space switch produces a burst of ordering and focus events.
+  // Only defer updates to existing borders during that transition.
+  if (try_async && border->wid && !border->is_proxy && space_changing()) {
+    static uint64_t sequence;
+    uint64_t request = ++sequence;
+    __block uint32_t wid = border->target_wid;
+    border->pending_update = request;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 80 * NSEC_PER_MSEC),
+                   dispatch_get_main_queue(), ^{
+      // The original border may have been destroyed or replaced.
+      struct border* current = table_find(&g_windows, &wid);
+      if (current && current->pending_update == request)
+        border_update(current, false);
+    });
     return;
   }
 
-  struct payload {
-    struct border* border;
-    struct settings settings;
-  }* payload = malloc(sizeof(struct payload));
-
-  payload->border = border;
-  payload->settings = *settings;
-
-  pthread_t thread;
-  pthread_create(&thread, NULL, border_update_async_proc, payload);
-  pthread_detach(thread);
+  border->pending_update = 0;
+  pthread_mutex_lock(&border->mutex);
+  border_update_internal(border, border_get_settings(border));
   pthread_mutex_unlock(&border->mutex);
 }
 
 void border_hide(struct border* border) {
+  border->pending_update = 0;
   pthread_mutex_lock(&border->mutex);
   if (border->wid) {
     CFTypeRef transaction = SLSTransactionCreate(border->cid);
@@ -384,6 +380,10 @@ void border_hide(struct border* border) {
 }
 
 void border_unhide(struct border* border) {
+  if (space_changing() && !border->is_proxy) {
+    border_update(border, true);
+    return;
+  }
   pthread_mutex_lock(&border->mutex);
   if (mission_control_active()
       || border->too_small

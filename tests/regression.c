@@ -56,6 +56,22 @@ int main(void) {
   b.is_proxy = b.focused = false;
   assert(border_sub_level(&b, &g_settings, 2) == 2);
 
+  // A window can disappear and its ID be reused within a Space transition.
+  struct border* old = calloc(1, sizeof(*old));
+  uint32_t target = 123;
+  old->target_wid = target;
+  old->wid = 1;
+  table_add(&g_windows, &target, old);
+  border_space_change_begin();
+  border_update(old, true);
+  uint64_t first = old->pending_update;
+  border_unhide(old);
+  assert(first && old->pending_update != first);
+  table_remove(&g_windows, &target);
+  free(old);
+  table_add(&g_windows, &target, &b);
+  CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.15, false);
+  assert(!b.pending_update);
   table_free(&g_windows);
   table_free(&g_blacklist);
   table_free(&g_whitelist);
