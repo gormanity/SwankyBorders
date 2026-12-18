@@ -281,10 +281,13 @@ static void prune_closed_windows(struct table* windows, int cid) {
   if (changed) windows_update_notifications(windows);
 }
 
-void windows_draw_borders_on_current_spaces(struct table* windows) {
+void windows_draw_borders_on_current_spaces(struct table* windows, bool restore_hidden) {
   debug("Space Change: Consistency check\n");
   int cid = SLSMainConnectionID();
   prune_closed_windows(windows, cid);
+  // Raising a tracked window to floating level can remove its document
+  // tag. The discovery query below would miss its hidden overlay on exit.
+  if (restore_hidden) windows_update_all(windows);
   CFArrayRef displays = SLSCopyManagedDisplays(cid);
   if (!displays) return;
   uint32_t space_count = CFArrayGetCount(displays);
@@ -325,8 +328,9 @@ void windows_draw_borders_on_current_spaces(struct table* windows) {
           if (window_suitable(iterator)) {
             uint32_t wid = SLSWindowIteratorGetWindowID(iterator);
             struct border* border = table_find(windows, &wid);
-            if (border) border_update(border, true);
-            else {
+            if (border) {
+              if (!restore_hidden) border_update(border, true);
+            } else {
               debug("Creating Missing Window: %d\n", wid);
               windows_window_create(windows, wid, window_space_id(cid, wid));
             }

@@ -2,19 +2,21 @@
 static void pump(double seconds) {
   [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
 }
-static int width(int pid) {
+static bool matches(int pid, int expected) {
+  bool found = false;
   NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, 0));
   for (NSDictionary* info in list)
     if ([info[@"kCGWindowOwnerPID"] intValue] == pid)
-      return [info[@"kCGWindowBounds"][@"Width"] intValue];
-  return 0;
+      if (!expected || [info[@"kCGWindowBounds"][@"Width"] intValue] == expected)
+        found = true;
+  return expected ? found : !found;
 }
 static void expect(int pid, int expected) {
   for (int i = 0; i < 60; ++i) {
     pump(.025);
-    if (width(pid) == expected) return;
+    if (matches(pid, expected)) return;
   }
-  fprintf(stderr, "Expected width %d, got %d\n", expected, width(pid));
+  fprintf(stderr, "Expected overlay width %d (zero means none)\n", expected);
   exit(1);
 }
 static void sendOptions(NSArray* options) {
@@ -49,15 +51,30 @@ int main(int argc, char** argv) {
       pump(.015);
     }
     expect(pid, 767);
+    NSWindow* pip = [[NSWindow alloc] initWithContentRect:NSMakeRect(850,450,320,180)
+      styleMask:w.styleMask backing:NSBackingStoreBuffered defer:NO];
+    pip.releasedWhenClosed = NO;
+    pip.title = @"Floating test video";
+    [pip orderFront:nil];
+    expect(pid, 348);
+    pip.level = NSFloatingWindowLevel;
+    pump(.25);
+    expect(pid, 348);
+    expect(pid, 767);
+    puts("Raised window bordered");
     if (getenv("TEST_MISSION_CONTROL")) {
       assert(system("/usr/bin/open -a 'Mission Control'") == 0);
-      pump(.85);
-      int hidden = width(pid);
+      pump(.25);
+      bool transitioning = matches(pid, 0);
+      pump(.60);
+      bool hidden = matches(pid, 0);
       assert(system("/usr/bin/open -a 'Mission Control'") == 0);
-      assert(hidden == 0);
+      assert(transitioning && hidden);
+      expect(pid, 348);
       expect(pid, 767);
       puts("Mission Control hide and restore passed");
     }
+    [pip close];
     [w close];
     expect(pid, 0);
     puts("Live configuration, filter, resize and close checks passed");

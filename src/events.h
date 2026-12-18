@@ -1,4 +1,5 @@
 #pragma once
+#include <CoreGraphics/CoreGraphics.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -29,6 +30,13 @@ static inline bool decode_window_spawn(const void* data, size_t length,
   memcpy(sid, data, sizeof(*sid));
   memcpy(wid, (const char*)data + sizeof(*sid), sizeof(*wid));
   return true;
+}
+
+static inline bool overview_matches_display(int level, CGRect frame, CGRect screen) {
+  if (level == 19) return CGRectEqualToRect(frame, screen);
+  return level == 14 && CGPointEqualToPoint(frame.origin, screen.origin)
+         && frame.size.width == screen.size.width
+         && frame.size.height > 0 && frame.size.height < screen.size.height;
 }
 
 bool mission_control_active(void);

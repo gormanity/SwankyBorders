@@ -71,6 +71,16 @@ int main(void) {
   assert(empty && CFArrayGetCount(empty) == 0);
   CFRelease(empty);
 
+  // A swipe can reverse before the full-screen backdrop ever appears.
+  CGRect secondary = CGRectMake(-1920, -180, 1920, 1080);
+  CGRect bar = CGRectMake(-1920, -180, 1920, 88);
+  assert(overview_matches_display(14, bar, secondary));
+  assert(overview_matches_display(19, secondary, secondary));
+  assert(!overview_matches_display(19, bar, secondary));
+  assert(!overview_matches_display(14, CGRectOffset(bar, 0, 1), secondary));
+  assert(!overview_matches_display(14, CGRectInset(bar, 1, 0), secondary));
+  assert(!overview_matches_display(14, secondary, secondary));
+
   assert(!valid_proxy_size(CGSizeMake(0, 100)));
   assert(!valid_proxy_size(CGSizeMake(100, NAN)));
   assert(valid_proxy_size(CGSizeMake(640, 480)));

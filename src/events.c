@@ -45,11 +45,7 @@ static bool overview_frame(int level, CGRect frame) {
   uint32_t count = 0;
   CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
   if (CGGetDisplaysWithPoint(center, 1, &display, &count) || !count) return false;
-  CGRect screen = CGDisplayBounds(display);
-  if (level == 19) return CGRectEqualToRect(frame, screen);
-  return CGPointEqualToPoint(frame.origin, screen.origin)
-         && frame.size.width == screen.size.width
-         && frame.size.height > 0 && frame.size.height < screen.size.height;
+  return overview_matches_display(level, frame, CGDisplayBounds(display));
 }
 
 static bool is_overview_window(int cid, uint32_t wid) {
@@ -93,7 +89,7 @@ static void check_overview_exit(void) {
       return;
     }
     overview_active = false;
-    windows_draw_borders_on_current_spaces(&g_windows);
+    windows_draw_borders_on_current_spaces(&g_windows, true);
     windows_determine_and_focus_active_window(&g_windows);
   });
 }
@@ -192,7 +188,7 @@ static void space_handler() {
   border_space_change_begin();
   // Not all native-fullscreen windows have yet updated their space id...
   DELAY_ASYNC_EXEC_ON_MAIN_THREAD(20000, {
-    windows_draw_borders_on_current_spaces(&g_windows);
+    windows_draw_borders_on_current_spaces(&g_windows, false);
   });
 }
 
