@@ -19,7 +19,7 @@ clean:
 
 .PHONY: test
 test: | bin
-	clang -std=c99 -g -fsanitize=address,undefined -fno-sanitize-recover=all tests/regression.c $(filter-out src/main.c,$(FILES)) -o bin/regression $(LIBS)
+	clang -std=c99 -g -fsanitize=address,undefined -fno-sanitize-recover=all tests/regression.c tests/animation.c $(filter-out src/main.c src/animation.c,$(FILES)) -o bin/regression $(LIBS)
 	./bin/regression
 
 # Requires an interactive macOS session. Opens a temporary test window.

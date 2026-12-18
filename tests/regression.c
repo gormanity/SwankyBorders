@@ -4,7 +4,10 @@
 #undef main
 #include <assert.h>
 
+void test_animation_startup(void);
+
 int main(void) {
+  test_animation_startup();
   table_init(&g_windows, 16, hash_windows, cmp_windows);
   table_init(&g_blacklist, 16, hash_blacklist, cmp_blacklist);
   table_init(&g_whitelist, 16, hash_blacklist, cmp_blacklist);
