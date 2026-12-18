@@ -41,9 +41,12 @@ struct settings g_settings = { .enabled = true,
                                .hidpi = false,
                                .show_background = false,
                                .border_order = BORDER_ORDER_BELOW,
-                               .ax_focus = false,
-                               .blacklist_enabled = false,
-                               .whitelist_enabled = false                    };
+                               .ax_focus = false                             };
+
+bool g_blacklist_enabled = false;
+struct table g_blacklist;
+bool g_whitelist_enabled = false;
+struct table g_whitelist;
 
 static TABLE_HASH_FUNC(hash_windows) {
   return *(uint32_t *) key;
@@ -69,10 +72,21 @@ static TABLE_COMPARE_FUNC(cmp_blacklist) {
 
 static void message_handler(void* data, uint32_t len) {
   char* message = data;
+
+  if (!message || !len) return;
+  char* end = message + len;
+  // Validate the entire argument list before changing any settings. Older
+  // clients leave padding after the empty argument that ends the list.
+  for (char* arg = message; arg < end && *arg; ) {
+    char* nul = memchr(arg, 0, end - arg);
+    if (!nul) return;
+    arg = nul + 1;
+  }
+
   uint32_t update_mask = 0;
   struct settings settings = g_settings;
 
-  while(message && *message) {
+  while (message < end && *message) {
     update_mask |= parse_settings(&settings, 1, &message);
     message += strlen(message) + 1;
   }
@@ -96,7 +110,7 @@ static void message_handler(void* data, uint32_t len) {
           if (border->setting_override.enabled) {
             char* message = data;
             uint32_t window_update_mask = 0;
-            while(message && *message) {
+            while (message < end && *message) {
               window_update_mask |= parse_settings(&border->setting_override,
                                                    1,
                                                    &message                  );
@@ -128,25 +142,19 @@ static void message_handler(void* data, uint32_t len) {
 }
 
 static void send_args_to_server(mach_port_t port, int argc, char** argv) {
-  int message_length = argc;
-  int argl[argc];
-
+  size_t length = 1;
+  for (int i = 1; i < argc; i++) length += strlen(argv[i]) + 1;
+  if (length > UINT32_MAX) error("Argument list too long.\n");
+  char* message = calloc(length, 1);
+  if (!message) error("Unable to allocate argument list.\n");
+  char* cursor = message;
   for (int i = 1; i < argc; i++) {
-    argl[i] = strlen(argv[i]);
-    message_length += argl[i] + 1;
+    size_t size = strlen(argv[i]) + 1;
+    memcpy(cursor, argv[i], size);
+    cursor += size;
   }
-
-  char message[(sizeof(char) * message_length)];
-  char* temp = message;
-
-  for (int i = 1; i < argc; i++) {
-    memcpy(temp, argv[i], argl[i]);
-    temp += argl[i];
-    *temp++ = '\0';
-  }
-  *temp++ = '\0';
-
-  mach_send_message(port, message, message_length);
+  mach_send_message(port, message, (uint32_t)length);
+  free(message);
 }
 
 static void event_callback(CFMachPortRef port, void* message, CFIndex size, void* context) {
@@ -181,8 +189,8 @@ int main(int argc, char** argv) {
     exit(EXIT_SUCCESS);
   }
 
-  table_init(&g_settings.blacklist, 64, hash_blacklist, cmp_blacklist);
-  table_init(&g_settings.whitelist, 64, hash_blacklist, cmp_blacklist);
+  table_init(&g_blacklist, 64, hash_blacklist, cmp_blacklist);
+  table_init(&g_whitelist, 64, hash_blacklist, cmp_blacklist);
   g_settings.ax_focus = ax_check_trust(true);
 
   uint32_t update_mask = parse_settings(&g_settings, argc - 1, argv + 1);

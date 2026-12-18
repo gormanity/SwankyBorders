@@ -10,6 +10,15 @@ struct mach_message {
   mach_msg_ool_descriptor_t descriptor;
 };
 
+static inline bool mach_message_valid(const struct mach_message* msg, size_t size) {
+  return msg && size >= sizeof(*msg)
+         && msg->header.msgh_size == sizeof(*msg)
+         && (msg->header.msgh_bits & MACH_MSGH_BITS_COMPLEX)
+         && msg->msgh_descriptor_count == 1
+         && msg->descriptor.type == MACH_MSG_OOL_DESCRIPTOR
+         && msg->descriptor.address && msg->descriptor.size;
+}
+
 #define MACH_HANDLER(name) void name(void* message, uint32_t len)
 typedef MACH_HANDLER(mach_handler);
 

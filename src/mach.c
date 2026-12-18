@@ -54,7 +54,9 @@ void mach_send_message(mach_port_t port, void* message, uint32_t len) {
 void mach_message_callback(CFMachPortRef port, void* data, CFIndex size, void* context) {
   struct mach_server* mach_server = context;
   struct mach_message* message = data;
-  mach_server->handler(message->descriptor.address, message->descriptor.size);
+  if (!message || size < sizeof(mach_msg_header_t)) return;
+  if (mach_message_valid(message, size))
+    mach_server->handler(message->descriptor.address, message->descriptor.size);
   mach_msg_destroy(&message->header);
 }
 

@@ -16,3 +16,8 @@ bin:
 
 clean:
 	rm -rf bin
+
+.PHONY: test
+test: | bin
+	clang -std=c99 -g -fsanitize=address,undefined -fno-sanitize-recover=all tests/regression.c $(filter-out src/main.c,$(FILES)) -o bin/regression $(LIBS)
+	./bin/regression

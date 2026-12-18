@@ -196,8 +196,9 @@ static inline void yabai_proxy_end(struct table* windows, uint32_t wid, uint32_t
 }
 
 static void yabai_message(CFMachPortRef port, void* data, CFIndex size, void* context) {
-  if (size == sizeof(struct mach_message)) {
-    struct mach_message* message = data;
+  if (!data || size < sizeof(mach_msg_header_t)) return;
+  struct mach_message* message = data;
+  if (mach_message_valid(message, size)) {
 
     struct payload {
       uint32_t event;
@@ -208,22 +209,24 @@ static void yabai_message(CFMachPortRef port, void* data, CFIndex size, void* co
 
     if (message->descriptor.size == sizeof(struct payload)) {
       struct payload* payload = message->descriptor.address;
+      uint32_t count = payload->count;
+      if (count > sizeof(payload->proxy_wid) / sizeof(payload->proxy_wid[0])) count = 0;
       if (payload->event == 1325) {
-        for (int i = 0; i < payload->count; i++) {
+        for (uint32_t i = 0; i < count; i++) {
           yabai_proxy_begin(context,
                             payload->proxy_wid[i],
                             payload->real_wid[i]  );
         }
       } else if (payload->event == 1326) {
-        for (int i = 0; i < payload->count; i++) {
+        for (uint32_t i = 0; i < count; i++) {
           yabai_proxy_end(context,
                           payload->proxy_wid[i],
                           payload->real_wid[i]  );
         }
       }
     }
-    mach_msg_destroy(&message->header);
   }
+  mach_msg_destroy(&message->header);
 }
 
 static inline void yabai_register_mach_port(struct table* windows) {
