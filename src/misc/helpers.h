@@ -78,18 +78,16 @@ static inline void execute_config_file(const char* name, const char* filename) {
 }
 
 static inline  CFArrayRef cfarray_of_cfnumbers(void* values, size_t size, int count, CFNumberType type) {
-  CFNumberRef temp[count];
-
+  CFMutableArrayRef result = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+  if (!result) return NULL;
   for (int i = 0; i < count; ++i) {
-    temp[i] = CFNumberCreate(NULL, type, ((char *)values) + (size * i));
+    CFNumberRef number = CFNumberCreate(NULL, type, (char*)values + size * i);
+    if (!number) {
+      CFRelease(result);
+      return NULL;
+    }
+    CFArrayAppendValue(result, number);
+    CFRelease(number);
   }
-
-  CFArrayRef result = CFArrayCreate(NULL,
-                                    (const void **)temp,
-                                    count,
-                                    &kCFTypeArrayCallBacks);
-
-  for (int i = 0; i < count; ++i) CFRelease(temp[i]);
-
   return result;
 }

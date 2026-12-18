@@ -36,6 +36,16 @@ int main(void) {
   msg.msgh_descriptor_count = 0;
   assert(!mach_message_valid(&msg, sizeof(msg)));
 
+  uint64_t sid = 0;
+  uint32_t wid = 0;
+  unsigned char bytes[] = {0, 1,0,0,0,2,0,0,0, 3,0,0,0};
+  assert(!decode_window_spawn(bytes + 1, 11, &sid, &wid));
+  assert(decode_window_spawn(bytes + 1, 12, &sid, &wid));
+  assert(sid == 0x200000001ULL && wid == 3);
+  CFArrayRef empty = cfarray_of_cfnumbers(NULL, 4, 0, kCFNumberSInt32Type);
+  assert(empty && CFArrayGetCount(empty) == 0);
+  CFRelease(empty);
+
   table_free(&g_windows);
   table_free(&g_blacklist);
   table_free(&g_whitelist);

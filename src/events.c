@@ -24,11 +24,6 @@ static void event_watcher(uint32_t event, void* data, size_t data_length, void* 
 }
 #endif
 
-struct window_spawn_data {
-  uint64_t sid;
-  uint32_t wid;
-};
-
 static bool is_own_window(int cid, uint32_t wid) {
   int wid_cid = 0;
   SLSGetWindowOwner(cid, wid, &wid_cid);
@@ -124,10 +119,11 @@ static void enter_overview(void) {
   check_overview_exit();
 }
 
-static void window_spawn_handler(uint32_t event, struct window_spawn_data* data, size_t _, int cid) {
+static void window_spawn_handler(uint32_t event, void* data, size_t length, int cid) {
   struct table* windows = &g_windows;
-  uint32_t wid = data->wid;
-  uint64_t sid = data->sid;
+  uint32_t wid;
+  uint64_t sid;
+  if (!decode_window_spawn(data, length, &sid, &wid)) return;
 
   if (!wid || !sid || is_own_window(cid, wid)) return;
 
@@ -145,8 +141,10 @@ static void window_spawn_handler(uint32_t event, struct window_spawn_data* data,
   }
 }
 
-static void window_modify_handler(uint32_t event, uint32_t* window_id, size_t _, int cid) {
-  uint32_t wid = *window_id;
+static void window_modify_handler(uint32_t event, void* data, size_t length, int cid) {
+  uint32_t wid;
+  if (!data || length < sizeof(wid)) return;
+  memcpy(&wid, data, sizeof(wid));
   struct table* windows = &g_windows;
 
   if (is_own_window(cid, wid)) return;

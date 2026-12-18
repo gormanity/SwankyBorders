@@ -258,7 +258,12 @@ void windows_draw_borders_on_current_spaces(struct table* windows) {
   debug("Space Change: Consistency check\n");
   int cid = SLSMainConnectionID();
   CFArrayRef displays = SLSCopyManagedDisplays(cid);
+  if (!displays) return;
   uint32_t space_count = CFArrayGetCount(displays);
+  if (!space_count) {
+    CFRelease(displays);
+    return;
+  }
   uint64_t space_list[space_count];
 
   for (int i = 0; i < space_count; i++) {
@@ -273,6 +278,7 @@ void windows_draw_borders_on_current_spaces(struct table* windows) {
                                                    space_count,
                                                    kCFNumberSInt64Type);
 
+  if (!space_list_ref) return;
   uint64_t set_tags = 1;
   uint64_t clear_tags = 0;
   CFArrayRef window_list = SLSCopyWindowsWithOptionsAndTags(cid,
@@ -346,6 +352,8 @@ void windows_add_existing_windows(struct table* windows) {
                                                    space_count,
                                                    kCFNumberSInt64Type);
 
+  free(space_list);
+  if (!space_list_ref) return;
   CFArrayRef window_list_ref = SLSCopyWindowsWithOptionsAndTags(cid,
                                                                 0,
                                                                 space_list_ref,
@@ -356,9 +364,9 @@ void windows_add_existing_windows(struct table* windows) {
     int count = CFArrayGetCount(window_list_ref);
     if (count > 0) {
       CFTypeRef query = SLSWindowQueryWindows(cid, window_list_ref, 0x0);
-      CFTypeRef iterator = SLSWindowQueryResultCopyWindows(query);
+      CFTypeRef iterator = query ? SLSWindowQueryResultCopyWindows(query) : NULL;
 
-      while (SLSWindowIteratorAdvance(iterator)) {
+      while (iterator && SLSWindowIteratorAdvance(iterator)) {
         if (window_suitable(iterator)) {
           uint32_t wid = SLSWindowIteratorGetWindowID(iterator);
           windows_window_create(windows, wid, window_space_id(cid, wid));
@@ -366,11 +374,10 @@ void windows_add_existing_windows(struct table* windows) {
       }
 
       windows_update_notifications(windows);
-      CFRelease(query);
-      CFRelease(iterator);
+      if (query) CFRelease(query);
+      if (iterator) CFRelease(iterator);
     }
     CFRelease(window_list_ref);
   }
   CFRelease(space_list_ref);
-  free(space_list);
 }

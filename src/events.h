@@ -1,5 +1,7 @@
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
 
 #define EVENT_WINDOW_UPDATE  723
 
@@ -18,6 +20,16 @@
 #define EVENT_SPACE_CHANGE   1401
 
 #define EVENT_FRONT_CHANGE   1508
+
+// SkyLight sends a 64-bit space ID and a 32-bit window ID. The wire
+// payload can be unaligned and lacks the trailing padding of a C struct.
+static inline bool decode_window_spawn(const void* data, size_t length,
+                                       uint64_t* sid, uint32_t* wid) {
+  if (!data || length < sizeof(*sid) + sizeof(*wid)) return false;
+  memcpy(sid, data, sizeof(*sid));
+  memcpy(wid, (const char*)data + sizeof(*sid), sizeof(*wid));
+  return true;
+}
 
 bool mission_control_active(void);
 void events_register(int cid);

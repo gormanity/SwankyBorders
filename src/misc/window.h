@@ -31,6 +31,7 @@ static inline uint64_t window_tags(int cid, uint32_t wid) {
                                                sizeof(uint32_t),
                                                1,
                                                kCFNumberSInt32Type);
+  if (!window_ref) return 0;
   CFTypeRef query = SLSWindowQueryWindows(cid, window_ref, 0x0);
   if (query) {
     CFTypeRef iterator = SLSWindowQueryResultCopyWindows(query);
@@ -63,6 +64,7 @@ static inline uint32_t get_front_window(int cid) {
                                                    1,
                                                    kCFNumberSInt64Type);
 
+  if (!space_list_ref) return 0;
   CFArrayRef window_list = SLSCopyWindowsWithOptionsAndTags(cid,
                                                             target_cid,
                                                             space_list_ref,
@@ -103,6 +105,7 @@ static inline uint64_t window_space_id(int cid, uint32_t wid) {
                                                     1,
                                                     kCFNumberSInt32Type);
 
+  if (!window_list_ref) return 0;
   CFArrayRef space_list_ref = SLSCopySpacesForWindows(cid,
                                                       0x7,
                                                       window_list_ref);
@@ -201,15 +204,16 @@ static inline int window_level(int cid, uint32_t wid) {
                                                1,
                                                kCFNumberSInt32Type );
 
+  if (!target_ref) return 0;
   CFTypeRef query = SLSWindowQueryWindows(cid, target_ref, 0x0);
-  CFTypeRef iterator = SLSWindowQueryResultCopyWindows(query);
+  CFTypeRef iterator = query ? SLSWindowQueryResultCopyWindows(query) : NULL;
   int level = 0;
   if (iterator && SLSWindowIteratorAdvance(iterator)) {
     level = SLSWindowIteratorGetLevel(iterator);
   }
   if (iterator) CFRelease(iterator);
 
-  CFRelease(query);
+  if (query) CFRelease(query);
   CFRelease(target_ref);
 
   return level;
@@ -221,6 +225,7 @@ static inline void window_send_to_space(int cid, uint32_t wid, uint32_t sid) {
                                                 1,
                                                 kCFNumberSInt32Type);
 
+  if (!window_list) return;
   SLSMoveWindowsToManagedSpace(cid, window_list, sid);
   CFRelease(window_list);
 }
