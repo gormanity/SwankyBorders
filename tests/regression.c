@@ -15,7 +15,32 @@ int main(void) {
   message_handler(legacy, sizeof(legacy) - 1);
   assert(g_settings.border_width == 7);
 
+  char* invalid[] = {
+    "width=nan", "width=inf", "width=-2", "width=5oops", "width=",
+    "order=anything", "style=unknown", "apply-to=0", "apply-to=-1",
+    "apply-to=4294967296", "apply-to=12x", "active_color=0x123456789",
+    "inactive_color=glow(0xff", "background_color=0x1oops",
+    "active_color=gradient(top_left=0x1,bottom_right=0x2)junk"
+  };
+  for (size_t i = 0; i < sizeof(invalid)/sizeof(*invalid); ++i) {
+    char* args[] = {"width=3", "blacklist=Finder", invalid[i]};
+    assert(!parse_settings(&g_settings, 3, args));
+    assert(g_settings.border_width == 7 && !g_blacklist.count);
+  }
+  char mixed[] = "apply-to=1234\0blacklist=Finder";
+  char reverse[] = "whitelist=Preview\0apply-to=1234";
+  char partial[] = "width=10\0style=unknown";
+  message_handler(mixed, sizeof(mixed));
+  message_handler(reverse, sizeof(reverse));
+  message_handler(partial, sizeof(partial));
+  assert(!g_blacklist.count && !g_whitelist.count && g_settings.border_width == 7);
   struct settings override = g_settings;
+  char* valid[] = {"width=0", "active_color=glow(0xff000000)",
+                   "inactive_color=gradient(top_right=0x1,bottom_left=0x2)"};
+  assert(parse_settings(&override, 3, valid) == BORDER_UPDATE_MASK_ALL);
+  assert(override.border_width == 0 && override.active_window.stype == COLOR_STYLE_GLOW);
+  assert(override.inactive_window.gradient.direction == TR_TO_BL);
+  assert(override.inactive_window.gradient.color2 == 2);
   char* list = "blacklist=Finder,Preview";
   parse_settings(&g_settings, 1, &list);
   parse_settings(&override, 1, &list);

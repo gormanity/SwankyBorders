@@ -77,62 +77,55 @@ static void message_handler(void* data, uint32_t len) {
   char* end = message + len;
   // Validate the entire argument list before changing any settings. Older
   // clients leave padding after the empty argument that ends the list.
+  int count = 0;
   for (char* arg = message; arg < end && *arg; ) {
     char* nul = memchr(arg, 0, end - arg);
     if (!nul) return;
+    ++count;
     arg = nul + 1;
   }
 
-  uint32_t update_mask = 0;
-  struct settings settings = g_settings;
-
-  while (message < end && *message) {
-    update_mask |= parse_settings(&settings, 1, &message);
+  if (!count) return;
+  char** args = calloc(count, sizeof(*args));
+  if (!args) return;
+  for (int i = 0; i < count; ++i) {
+    args[i] = message;
     message += strlen(message) + 1;
   }
-
+  struct settings settings = g_settings;
+  uint32_t update_mask = parse_settings(&settings, count, args);
+  if (!update_mask) {
+    free(args);
+    return;
+  }
   if (settings.apply_to > 0) {
     struct border* border = table_find(&g_windows, &settings.apply_to);
+    free(args);
     if (border) {
+      settings.apply_to = 0;
       border->setting_override = settings;
       border->setting_override.enabled = true;
       border->needs_redraw = true;
       border_update(border, true);
     }
     return;
-  } else {
-    g_settings = settings;
-    for (int i = 0; i < g_windows.capacity; ++i) {
-      struct bucket* bucket = g_windows.buckets[i];
-      while (bucket) {
-        if (bucket->value) {
-          struct border* border = bucket->value;
-          if (border->setting_override.enabled) {
-            char* message = data;
-            uint32_t window_update_mask = 0;
-            while (message < end && *message) {
-              window_update_mask |= parse_settings(&border->setting_override,
-                                                   1,
-                                                   &message                  );
-              message += strlen(message) + 1;
-            }
-
-            if (window_update_mask
-                && !((update_mask & BORDER_UPDATE_MASK_ALL)
-                     || (update_mask & BORDER_UPDATE_MASK_RECREATE_ALL))) {
-              border->needs_redraw = true;
-              border_update(border, true);
-            }
-          }
-        }
-        bucket = bucket->next;
-      }
+  }
+  g_settings = settings;
+  if (update_mask & BORDER_UPDATE_MASK_RECREATE_ALL) {
+    free(args);
+    windows_recreate_all_borders(&g_windows);
+    return;
+  }
+  for (int i = 0; i < g_windows.capacity; ++i) {
+    for (struct bucket* bucket = g_windows.buckets[i]; bucket; bucket = bucket->next) {
+      struct border* border = bucket->value;
+      if (border && border->setting_override.enabled)
+        parse_settings(&border->setting_override, count, args);
     }
   }
+  free(args);
 
-  if (update_mask & BORDER_UPDATE_MASK_RECREATE_ALL) {
-    windows_recreate_all_borders(&g_windows);
-  } else if (update_mask & BORDER_UPDATE_MASK_ALL) {
+  if ((update_mask & BORDER_UPDATE_MASK_ALL) == BORDER_UPDATE_MASK_ALL) {
     windows_update_all(&g_windows);
   } else if (update_mask & BORDER_UPDATE_MASK_ACTIVE) {
     windows_update_active(&g_windows);
@@ -194,6 +187,7 @@ int main(int argc, char** argv) {
   g_settings.ax_focus = ax_check_trust(true);
 
   uint32_t update_mask = parse_settings(&g_settings, argc - 1, argv + 1);
+  if (argc > 1 && !update_mask) return EXIT_FAILURE;
   mach_port_t server_port = mach_get_bs_port(BS_NAME);
   if (server_port && update_mask) {
     send_args_to_server(server_port, argc, argv);
@@ -204,6 +198,7 @@ int main(int argc, char** argv) {
           " provide them as arguments.\n");
   }
 
+  if (g_settings.apply_to) error("apply-to requires a running instance.\n");
   load_symbols();
   pid_for_task(mach_task_self(), &g_pid);
   table_init(&g_windows, 1024, hash_windows, cmp_windows);
