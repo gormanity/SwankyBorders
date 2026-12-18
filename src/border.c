@@ -34,7 +34,10 @@ static bool border_check_too_small(struct border* border, CGRect window_frame) {
 static bool border_calculate_bounds(struct border* border, CGRect* frame, struct settings* settings) {
   CGRect window_frame;
   if (border->is_proxy) window_frame = border->target_bounds;
-  else SLSGetWindowBounds(border->cid, border->target_wid, &window_frame);
+  else if (SLSGetWindowBounds(border->cid, border->target_wid, &window_frame)) {
+    border_hide(border);
+    return false;
+  }
 
   border->target_bounds = window_frame;
   border->too_small = border_check_too_small(border, window_frame);
@@ -233,7 +236,10 @@ void border_update_internal(struct border* border, struct settings* settings) {
   if (border->needs_redraw) border_draw(border, frame, settings);
 
   CFTypeRef transaction = SLSTransactionCreate(cid);
-  if(!transaction) return;
+  if (!transaction) {
+    if (disabled_update) SLSReenableUpdate(cid);
+    return;
+  }
   SLSTransactionMoveWindowWithGroup(transaction, border->wid, border->origin);
 
   if (!border->is_proxy) {
@@ -288,6 +294,7 @@ void border_init(struct border* border, int cid) {
   pthread_mutexattr_init(&mattr);
   pthread_mutexattr_settype(&mattr, PTHREAD_MUTEX_RECURSIVE);
   pthread_mutex_init(&border->mutex, &mattr);
+  pthread_mutexattr_destroy(&mattr);
   animation_init(&border->animation);
   if (cid) border->cid = cid;
   else border->cid = SLSMainConnectionID();
@@ -311,40 +318,26 @@ void border_destroy(struct border* border) {
     if (!border->is_proxy && border->cid != SLSMainConnectionID())
       SLSReleaseConnection(border->cid);
     pthread_mutex_unlock(&border->mutex);
+    pthread_mutex_destroy(&border->mutex);
     free(border);
   });
 }
 
 void border_move(struct border* border) {
-  pthread_mutex_lock(&border->mutex);
-  if (border->external_proxy_wid) {
-    pthread_mutex_unlock(&border->mutex);
-    return;
-  }
-  pthread_mutex_unlock(&border->mutex);
-
-  struct settings* settings = border_get_settings(border);
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-    pthread_mutex_lock(&border->mutex);
-    CGRect window_frame;
-    SLSGetWindowBounds(border->cid, border->target_wid, &window_frame);
-    CGPoint origin = { .x = window_frame.origin.x
-                            - settings->border_width
-                            - BORDER_PADDING,
-                       .y = window_frame.origin.y
-                            - settings->border_width
-                            - BORDER_PADDING          };
-
-    CFTypeRef transaction = SLSTransactionCreate(border->cid);
-    if (transaction) {
-      SLSTransactionMoveWindowWithGroup(transaction, border->wid, origin);
-      SLSTransactionCommit(transaction, 0);
-      CFRelease(transaction);
-    }
-    border->target_bounds = window_frame;
-    border->origin = origin;
-    pthread_mutex_unlock(&border->mutex);
-  });
+  // The window table and retirement callbacks run on the main queue.
+  // A background move could otherwise outlive the border and its mutex.
+  if (!border->wid || border->external_proxy_wid || mission_control_active()) return;
+  CGRect frame;
+  if (SLSGetWindowBounds(border->cid, border->target_wid, &frame)) return;
+  CGFloat offset = border_get_settings(border)->border_width + BORDER_PADDING;
+  CGPoint origin = CGPointMake(frame.origin.x - offset, frame.origin.y - offset);
+  CFTypeRef transaction = SLSTransactionCreate(border->cid);
+  if (!transaction) return;
+  SLSTransactionMoveWindowWithGroup(transaction, border->wid, origin);
+  SLSTransactionCommit(transaction, 0);
+  CFRelease(transaction);
+  border->target_bounds = frame;
+  border->origin = origin;
 }
 
 void border_update(struct border* border, bool try_async) {

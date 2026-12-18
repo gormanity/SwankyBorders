@@ -205,7 +205,7 @@ void windows_window_unhide(struct table* windows, uint32_t wid) {
   if (border) border_unhide(border);
 }
 
-bool windows_window_destroy(struct table* windows, uint32_t wid, uint32_t sid) {
+bool windows_window_destroy(struct table* windows, uint32_t wid, uint64_t sid) {
   struct border* border = table_find(windows, &wid);
   if (border && (border->sid == sid || border->sticky || sid == 0)) {
     table_remove(windows, &wid);
@@ -254,9 +254,37 @@ void windows_determine_and_focus_active_window(struct table* windows) {
   }
 }
 
+// Reconcile missed close notifications during an existing space refresh.
+// An off-space or minimized window still has an owner. Never prune on
+// visibility alone, or on a transient connection error.
+static void prune_closed_windows(struct table* windows, int cid) {
+  CFArrayRef ids = CGWindowListCreate(kCGWindowListOptionAll, kCGNullWindowID);
+  if (!ids) return;
+  CFRange range = CFRangeMake(0, CFArrayGetCount(ids));
+  bool changed = false;
+  for (int i = 0; i < windows->capacity; ++i) {
+    for (struct bucket* b = windows->buckets[i], *next; b; b = next) {
+      next = b->next;
+      struct border* border = b->value;
+      if (!border || CFArrayContainsValue(ids, range,
+                   (void*)(uintptr_t)border->target_wid)) continue;
+      int owner = 0;
+      CGError err = SLSGetWindowOwner(cid, border->target_wid, &owner);
+      if (!owner && (err == kCGErrorFailure || err == kCGErrorIllegalArgument)) {
+        table_remove(windows, &border->target_wid);
+        border_destroy(border);
+        changed = true;
+      }
+    }
+  }
+  CFRelease(ids);
+  if (changed) windows_update_notifications(windows);
+}
+
 void windows_draw_borders_on_current_spaces(struct table* windows) {
   debug("Space Change: Consistency check\n");
   int cid = SLSMainConnectionID();
+  prune_closed_windows(windows, cid);
   CFArrayRef displays = SLSCopyManagedDisplays(cid);
   if (!displays) return;
   uint32_t space_count = CFArrayGetCount(displays);
