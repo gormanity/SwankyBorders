@@ -84,6 +84,14 @@ int main(void) {
   assert(!overview_matches_display(14, CGRectInset(bar, 1, 0), secondary));
   assert(!overview_matches_display(14, secondary, secondary));
 
+  // Recorded trackpad exit: the backdrop vanished while windows were
+  // still far from home. The Spaces bar persisted past the final frame.
+  int offsets[] = {2840, 1867, 15, 8, 4, 2, 1, 0};
+  for (int i = 0; i < 8; ++i) {
+    bool settled = overview_window_settled(CGRectOffset(secondary, offsets[i], 0), secondary);
+    assert(overview_finished(14, settled) == (i >= 5));
+  }
+  assert(!overview_window_settled(CGRectInset(secondary, 0, 4), secondary));
   assert(!overview_finished(14, false));
   assert(overview_finished(0, false));
   assert(!overview_finished(19, true));

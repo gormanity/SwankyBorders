@@ -287,7 +287,13 @@ void windows_draw_borders_on_current_spaces(struct table* windows, bool restore_
   prune_closed_windows(windows, cid);
   // Raising a tracked window to floating level can remove its document
   // tag. The discovery query below would miss its hidden overlay on exit.
-  if (restore_hidden) windows_update_all(windows);
+  if (restore_hidden) {
+    for (int i = 0; i < windows->capacity; ++i) {
+      for (struct bucket* b = windows->buckets[i]; b; b = b->next) {
+        if (b->value) border_update(b->value, false);
+      }
+    }
+  }
   CFArrayRef displays = SLSCopyManagedDisplays(cid);
   if (!displays) return;
   uint32_t space_count = CFArrayGetCount(displays);

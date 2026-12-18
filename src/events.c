@@ -91,13 +91,42 @@ static int visible_overview_level(uint32_t* backdrop) {
   return level;
 }
 
+// Quartz reports animated positions. SkyLight reports the destination.
+static bool windows_settled(void) {
+  CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, 0);
+  if (!list) return false;
+  bool matched = false;
+  for (CFIndex i = 0; i < CFArrayGetCount(list); ++i) {
+    CFDictionaryRef info = CFArrayGetValueAtIndex(list, i);
+    CFNumberRef number = CFDictionaryGetValue(info, kCGWindowNumber);
+    uint32_t wid;
+    if (!number || !CFNumberGetValue(number, kCFNumberSInt32Type, &wid)) continue;
+    struct border* border = table_find(&g_windows, &wid);
+    if (!border || !border->wid) continue;
+    CGRect current, target;
+    CFDictionaryRef bounds = CFDictionaryGetValue(info, kCGWindowBounds);
+    if (!bounds || !CGRectMakeWithDictionaryRepresentation(bounds, &current)
+        || SLSGetWindowBounds(border->cid, wid, &target)
+        || !overview_window_settled(current, target)) {
+      matched = false;
+      break;
+    }
+    matched = true;
+  }
+  CFRelease(list);
+  return matched;
+}
+
 static void check_overview_exit(uint32_t backdrop) {
   int delay_ms = backdrop ? 16 : 50;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay_ms * NSEC_PER_MSEC),
                  dispatch_get_main_queue(), ^{
     uint32_t current = backdrop;
     int level = visible_overview_level(&current);
-    if (!overview_finished(level, backdrop != 0)) {
+    // A trackpad swipe can drop the backdrop hundreds of milliseconds
+    // before the windows finish moving. Keep checking through that tail.
+    bool settling = level == 14 && backdrop;
+    if (!overview_finished(level, settling && windows_settled())) {
       check_overview_exit(current);
       return;
     }
