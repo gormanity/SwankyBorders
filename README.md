@@ -10,6 +10,25 @@ leave the overview or cancel a swipe. The executable is still called
 `borders` and reads your existing `~/.config/borders/bordersrc`.
 
 ## Usage
+
+### Install with Homebrew
+
+With the Xcode Command Line Tools installed, run:
+
+```bash
+brew install gormanity/tap/swankyborders
+```
+
+If you're switching from JankyBorders, stop it first and run `brew unlink borders`
+before installing SwankyBorders. Both packages provide the `borders` command.
+
+Keep your existing window manager or login launcher if it already starts
+`borders`. Otherwise, start SwankyBorders now and at login with:
+
+```bash
+brew services start swankyborders
+```
+
 ### Build from source
 
 With the Xcode Command Line Tools installed, run these commands from the
