@@ -21,3 +21,8 @@ clean:
 test: | bin
 	clang -std=c99 -g -fsanitize=address,undefined -fno-sanitize-recover=all tests/regression.c $(filter-out src/main.c,$(FILES)) -o bin/regression $(LIBS)
 	./bin/regression
+
+# Requires an interactive macOS session. Opens a temporary test window.
+.PHONY: test-live
+test-live:
+	bash tests/live.sh
