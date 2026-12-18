@@ -231,17 +231,22 @@ static inline void window_send_to_space(int cid, uint32_t wid, uint32_t sid) {
 }
 
 static inline uint32_t window_create(int cid, CGRect frame, bool hidpi, bool unmanaged) {
-  uint32_t id;
+  uint32_t id = 0;
+  CGError result;
   CFTypeRef frame_region = NULL;
   uint64_t set_tags = (1ULL << 1) | (1ULL << 9);
   uint64_t clear_tags = 0;
 
   CGSNewRegionWithRect(&frame, &frame_region);
-  assert(frame_region != NULL);
+  if (!frame_region) return 0;
 
   if (unmanaged) {
     CFTypeRef empty_region = CGRegionCreateEmptyRegion();
-    SLSNewWindowWithOpaqueShapeAndContext(cid,
+    if (!empty_region) {
+      CFRelease(frame_region);
+      return 0;
+    }
+    result = SLSNewWindowWithOpaqueShapeAndContext(cid,
                                           kCGBackingStoreBuffered,
                                           frame_region,
                                           empty_region,
@@ -252,10 +257,9 @@ static inline uint32_t window_create(int cid, CGRect frame, bool hidpi, bool unm
                                           64,
                                           &id,
                                           NULL                    );
-    SLSSetWindowAlpha(cid, id, 0.f);
     CFRelease(empty_region);
   } else {
-    SLSNewWindow(cid,
+    result = SLSNewWindow(cid,
                  kCGBackingStoreBuffered,
                  -9999,
                  -9999,
@@ -265,7 +269,8 @@ static inline uint32_t window_create(int cid, CGRect frame, bool hidpi, bool unm
   CFRelease(frame_region);
 
   uint32_t wid = id;
-  assert(wid != 0);
+  if (result || !wid) return 0;
+  if (unmanaged) SLSSetWindowAlpha(cid, wid, 0.f);
 
   SLSSetWindowResolution(cid, wid, hidpi ? 2.0f : 1.0f);
   SLSSetWindowTags(cid, wid, &set_tags, 64);

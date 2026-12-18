@@ -176,7 +176,12 @@ void border_create_window(struct border* border, CGRect frame, bool unmanaged, b
 
   border->frame = frame;
   border->needs_redraw = true;
-  border->context = SLWindowContextCreate(cid, border->wid, NULL);
+  if (border->wid) border->context = SLWindowContextCreate(cid, border->wid, NULL);
+  if (!border->context) {
+    border_destroy_window(border);
+    pthread_mutex_unlock(&border->mutex);
+    return;
+  }
   CGContextSetInterpolationQuality(border->context, kCGInterpolationNone);
 
   if (!border->sid) border->sid = window_space_id(cid, border->target_wid);
@@ -216,6 +221,7 @@ void border_update_internal(struct border* border, struct settings* settings) {
                          frame,
                          border->is_proxy,
                          settings->hidpi  );
+    if (!border->wid) return;
   }
 
   bool disabled_update = false;
@@ -300,9 +306,14 @@ void border_destroy(struct border* border) {
   border_hide(border);
   dispatch_async(dispatch_get_main_queue(), ^{
     pthread_mutex_lock(&border->mutex);
-    border_destroy_window(border);
-    if (border->proxy) border_destroy(border->proxy);
     animation_stop(&border->animation);
+    if (border->proxy) {
+      animation_stop(&border->proxy->animation);
+      border_destroy_window(border->proxy);
+      pthread_mutex_destroy(&border->proxy->mutex);
+      free(border->proxy);
+    }
+    border_destroy_window(border);
     if (!border->is_proxy && border->cid != SLSMainConnectionID())
       SLSReleaseConnection(border->cid);
     pthread_mutex_unlock(&border->mutex);

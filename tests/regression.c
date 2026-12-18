@@ -71,6 +71,17 @@ int main(void) {
   assert(empty && CFArrayGetCount(empty) == 0);
   CFRelease(empty);
 
+  assert(!valid_proxy_size(CGSizeMake(0, 100)));
+  assert(!valid_proxy_size(CGSizeMake(100, NAN)));
+  assert(valid_proxy_size(CGSizeMake(640, 480)));
+  assert(animation_frame_time((CVTime){0}) == 1e6 / 60);
+  assert(animation_frame_time((CVTime){1, 120, 0}) == 1e6 / 120);
+  struct animation animation;
+  animation_init(&animation);
+  assert(!animation_start(&animation, NULL, malloc(1)));
+  assert(!animation.link && !animation.context);
+  animation_stop(&animation);
+
   struct border b = { .focused = true };
   assert(border_sub_level(&b, &g_settings, 2) == 2);
   g_settings.border_order = BORDER_ORDER_ABOVE;
