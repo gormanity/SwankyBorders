@@ -84,10 +84,12 @@ int main(void) {
   assert(!overview_matches_display(14, CGRectInset(bar, 1, 0), secondary));
   assert(!overview_matches_display(14, secondary, secondary));
 
-  assert(overview_window_settled(secondary, secondary));
-  assert(overview_window_settled(CGRectInset(secondary, 1, 1), secondary));
-  assert(!overview_window_settled(CGRectOffset(secondary, 2, 0), secondary));
-  assert(!overview_window_settled(CGRectInset(secondary, 0, 2), secondary));
+  assert(!overview_finished(14, false));
+  assert(overview_finished(0, false));
+  assert(!overview_finished(19, true));
+  assert(!overview_finished(-1, true));
+  assert(overview_finished(14, true));
+  assert(overview_finished(0, true));
 
   assert(!valid_proxy_size(CGSizeMake(0, 100)));
   assert(!valid_proxy_size(CGSizeMake(100, NAN)));

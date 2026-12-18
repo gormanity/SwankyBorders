@@ -1,7 +1,6 @@
 #pragma once
 #include <CoreGraphics/CoreGraphics.h>
 #include <stdbool.h>
-#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -40,12 +39,10 @@ static inline bool overview_matches_display(int level, CGRect frame, CGRect scre
          && frame.size.height > 0 && frame.size.height < screen.size.height;
 }
 
-// Quartz can round an animated edge a point away from its final position.
-static inline bool overview_window_settled(CGRect current, CGRect target) {
-  return fabs(CGRectGetMinX(current) - CGRectGetMinX(target)) <= 1
-      && fabs(CGRectGetMaxX(current) - CGRectGetMaxX(target)) <= 1
-      && fabs(CGRectGetMinY(current) - CGRectGetMinY(target)) <= 1
-      && fabs(CGRectGetMaxY(current) - CGRectGetMaxY(target)) <= 1;
+// The bar alone means entry until a backdrop has actually been on screen.
+// A failed window list query (-1) is not an exit signal.
+static inline bool overview_finished(int level, bool saw_backdrop) {
+  return level == 0 || (level == 14 && saw_backdrop);
 }
 
 bool mission_control_active(void);

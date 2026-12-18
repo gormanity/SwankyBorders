@@ -65,59 +65,40 @@ static int overview_level(int cid, uint32_t wid) {
 
 // The Spaces bar appears first on entry and lingers after the desktop
 // has settled on exit. Prefer the backdrop when both are present.
-static int visible_overview_level(void) {
+static int visible_overview_level(uint32_t* backdrop) {
   CFArrayRef list = CGWindowListCreate(kCGWindowListOptionOnScreenOnly, 0);
   if (!list) return -1;
+  // During overview, checking the known ID avoids querying every window
+  // through SkyLight on every tick. Rescan if another display takes over.
+  if (*backdrop && CFArrayContainsValue(list, CFRangeMake(0, CFArrayGetCount(list)),
+                                        (void*)(uintptr_t)*backdrop)) {
+    CFRelease(list);
+    return 19;
+  }
   int cid = SLSMainConnectionID();
   int level = 0;
   for (CFIndex i = 0; i < CFArrayGetCount(list); ++i) {
     uint32_t wid = (uint32_t)(uintptr_t)CFArrayGetValueAtIndex(list, i);
     int candidate = overview_level(cid, wid);
-    if (candidate) level = candidate;
-    if (level == 19) break;
+    if (!candidate) continue;
+    level = candidate;
+    if (level == 19) {
+      *backdrop = wid;
+      break;
+    }
   }
   CFRelease(list);
   return level;
 }
 
-// Quartz reports animated positions. SkyLight reports the destination.
-static bool windows_settled(void) {
-  CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, 0);
-  if (!list) return false;
-  bool matched = false;
-  for (CFIndex i = 0; i < CFArrayGetCount(list); ++i) {
-    CFDictionaryRef info = CFArrayGetValueAtIndex(list, i);
-    CFNumberRef number = CFDictionaryGetValue(info, kCGWindowNumber);
-    uint32_t wid;
-    if (!number || !CFNumberGetValue(number, kCFNumberSInt32Type, &wid)) continue;
-    struct border* border = table_find(&g_windows, &wid);
-    if (!border || !border->wid) continue;
-    CGRect current, target;
-    CFDictionaryRef bounds = CFDictionaryGetValue(info, kCGWindowBounds);
-    if (!bounds || !CGRectMakeWithDictionaryRepresentation(bounds, &current)
-        || SLSGetWindowBounds(border->cid, wid, &target)
-        || !overview_window_settled(current, target)) {
-      matched = false;
-      break;
-    }
-    matched = true;
-  }
-  CFRelease(list);
-  return matched;
-}
-
-// Only sample window geometry for a short burst after the backdrop leaves.
-// A bar alone on entry (or a cancelled swipe) must still hide the borders.
-#define EXIT_SAMPLES 10
-static void check_overview_exit(int samples_left, int delay_ms) {
+static void check_overview_exit(uint32_t backdrop) {
+  int delay_ms = backdrop ? 16 : 50;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay_ms * NSEC_PER_MSEC),
                  dispatch_get_main_queue(), ^{
-    int level = visible_overview_level();
-    bool exiting = level == 14 && samples_left > 0;
-    if (level && !(exiting && windows_settled())) {
-      int remaining = level == 19 ? EXIT_SAMPLES : samples_left;
-      if (exiting) --remaining;
-      check_overview_exit(remaining, exiting ? 12 : 80);
+    uint32_t current = backdrop;
+    int level = visible_overview_level(&current);
+    if (!overview_finished(level, backdrop != 0)) {
+      check_overview_exit(current);
       return;
     }
     overview_active = false;
@@ -126,7 +107,7 @@ static void check_overview_exit(int samples_left, int delay_ms) {
   });
 }
 
-static void enter_overview(void) {
+static void enter_overview(uint32_t backdrop) {
   overview_active = true;
   // Order all overlays out in one commit before the first animated frame.
   CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
@@ -145,7 +126,7 @@ static void enter_overview(void) {
     CFRelease(transaction);
   }
   // Creation can precede visibility. Only an on-screen backdrop arms early exit.
-  check_overview_exit(0, 80);
+  check_overview_exit(backdrop);
 }
 
 static void window_spawn_handler(uint32_t event, void* data, size_t length, int cid) {
@@ -157,7 +138,7 @@ static void window_spawn_handler(uint32_t event, void* data, size_t length, int 
   if (!wid || !sid || is_own_window(cid, wid)) return;
 
   if (event == EVENT_WINDOW_CREATE) {
-    if (!overview_active && overview_level(cid, wid)) enter_overview();
+    if (!overview_active && overview_level(cid, wid)) enter_overview(0);
     if (windows_window_create(windows, wid, sid)) {
       debug("Window Created: %d %d\n", wid, sid);
       windows_determine_and_focus_active_window(windows);
@@ -226,7 +207,8 @@ static void space_handler() {
 }
 
 void events_register(int cid) {
-  if (visible_overview_level() > 0) enter_overview();
+  uint32_t backdrop = 0;
+  if (visible_overview_level(&backdrop) > 0) enter_overview(backdrop);
   void* cid_ctx = (void*)(intptr_t)cid;
 
   SLSRegisterNotifyProc(window_modify_handler, EVENT_WINDOW_CLOSE, cid_ctx);
