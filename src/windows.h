@@ -6,6 +6,7 @@
 void windows_update_inactive(struct table* windows);
 void windows_update_active(struct table* windows);
 void windows_update_all(struct table* windows);
+void windows_expect_motion(void);
 void windows_update_notifications(struct table* windows);
 
 void windows_window_update(struct table* windows, uint32_t wid);

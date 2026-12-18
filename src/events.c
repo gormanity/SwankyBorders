@@ -94,6 +94,7 @@ static void window_modify_handler(uint32_t event, uint32_t* window_id, size_t _,
 }
 
 static void front_app_handler() {
+  windows_expect_motion();
   debug("Window Focus\n");
   DELAY_ASYNC_EXEC_ON_MAIN_THREAD(50000, {
     windows_determine_and_focus_active_window(&g_windows);

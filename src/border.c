@@ -226,6 +226,7 @@ void border_update_internal(struct border* border, struct settings* settings) {
 
   if (!border->is_proxy) {
     CGAffineTransform transform = CGAffineTransformIdentity;
+    border->overview_bounds = CGRectZero;
     transform.tx = -border->origin.x;
     transform.ty = -border->origin.y;
     SLSTransactionSetWindowTransform(transaction,

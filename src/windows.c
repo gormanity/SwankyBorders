@@ -218,9 +218,106 @@ bool windows_window_destroy(struct table* windows, uint32_t wid, uint32_t sid) {
   return false;
 }
 
+// A trackpad swipe can hold a window partway through a transform without
+// changing its desktop bounds or completing a Mission Control transition.
+// Quartz exposes that presentation geometry even during a cancelled swipe.
+static CFMutableArrayRef presentation_targets;
+static dispatch_source_t presentation_timer;
+
+static bool presentation_scaled(struct border* border, CGRect rect) {
+  CGSize size = border->drawing_bounds.size;
+  if (CGRectIsEmpty(rect) || size.width <= 0 || size.height <= 0) return false;
+  // Use the cached surface size. Querying each window synchronously here
+  // delays the entire transaction during the first frame of a swipe.
+  // Normal resize events redraw the surface and reset overview_bounds.
+  CGFloat scale = rect.size.width / size.width;
+  return scale < 1 && rect.size.height < size.height
+         && fabs(rect.size.height - scale * size.height) <= 3;
+}
+
+static bool update_presentations(struct table* windows) {
+  if (!CFArrayGetCount(presentation_targets)) return false;
+  CFArrayRef list = CGWindowListCreateDescriptionFromArray(presentation_targets);
+  if (!list) return false;
+  CFTypeRef transaction = NULL;
+  for (CFIndex i = 0; i < CFArrayGetCount(list); ++i) {
+    CFDictionaryRef info = CFArrayGetValueAtIndex(list, i);
+    uint32_t wid;
+    if (!CFNumberGetValue(CFDictionaryGetValue(info, kCGWindowNumber),
+                          kCFNumberSInt32Type, &wid)) continue;
+    struct border* border = table_find(windows, &wid);
+    if (!border || !border->wid || border->external_proxy_wid) continue;
+
+    CGRect rect;
+    if (!CGRectMakeWithDictionaryRepresentation(
+          CFDictionaryGetValue(info, kCGWindowBounds), &rect)
+        || CGRectEqualToRect(rect, border->overview_bounds)) continue;
+
+    bool scaled = presentation_scaled(border, rect);
+    CGAffineTransform transform;
+    if (scaled) {
+      // SkyLight maps screen coordinates into the original border surface.
+      CGFloat sx = border->drawing_bounds.size.width / rect.size.width;
+      CGFloat sy = border->drawing_bounds.size.height / rect.size.height;
+      CGFloat inset = border->drawing_bounds.origin.x;
+      transform = CGAffineTransformMake(sx, 0, 0, sy,
+                                        inset - rect.origin.x * sx,
+                                        inset - rect.origin.y * sy);
+    } else {
+      if (CGRectIsEmpty(border->overview_bounds)) continue;
+      transform = CGAffineTransformMakeTranslation(-border->origin.x, -border->origin.y);
+    }
+    if (!transaction) transaction = SLSTransactionCreate(SLSMainConnectionID());
+    if (!transaction) break;
+    SLSTransactionSetWindowTransform(transaction, border->wid, 0, 0, transform);
+    border->overview_bounds = scaled ? rect : CGRectZero;
+  }
+  if (transaction) {
+    SLSTransactionCommit(transaction, 0);
+    CFRelease(transaction);
+  }
+  CFRelease(list);
+  return transaction != NULL;
+}
+
+static void set_presentation_interval(uint64_t ms) {
+  uint64_t interval = ms * NSEC_PER_MSEC;
+  dispatch_source_set_timer(presentation_timer,
+                            dispatch_time(DISPATCH_TIME_NOW, interval),
+                            interval, NSEC_PER_MSEC);
+}
+
+// Front changes often precede the first animated frame. Sample rapidly for
+// 80 ms after a hint or a changed frame, including a gesture reversal.
+static int fast_samples;
+
+void windows_expect_motion(void) {
+  if (!presentation_timer) return;
+  if (!fast_samples) set_presentation_interval(4);
+  fast_samples = 20;
+}
+
+static void watch_presentations(struct table* windows) {
+  if (presentation_timer) return;
+  presentation_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+                                               dispatch_get_main_queue());
+  dispatch_source_set_event_handler(presentation_timer, ^{
+    if (update_presentations(windows)) {
+      windows_expect_motion();
+    } else if (fast_samples && !--fast_samples) {
+      set_presentation_interval(33);
+    }
+  });
+  set_presentation_interval(33);
+  dispatch_resume(presentation_timer);
+}
+
 void windows_update_notifications(struct table* windows) {
   int window_count = 0;
   uint32_t window_list[1024] = {};
+  if (!presentation_targets)
+    presentation_targets = CFArrayCreateMutable(NULL, 0, NULL);
+  CFArrayRemoveAllValues(presentation_targets);
 
   for (int i = 0; i < windows->capacity; ++i) {
     struct bucket *bucket = windows->buckets[i];
@@ -228,6 +325,7 @@ void windows_update_notifications(struct table* windows) {
       if (bucket->value) {
         uint32_t wid = *(uint32_t *) bucket->key;
         window_list[window_count++] = wid;
+        CFArrayAppendValue(presentation_targets, (void*)(uintptr_t)wid);
       }
       bucket = bucket->next;
     }
@@ -235,6 +333,7 @@ void windows_update_notifications(struct table* windows) {
 
   int cid = SLSMainConnectionID();
   SLSRequestNotificationsForWindows(cid, window_list, window_count);
+  watch_presentations(windows);
 }
 
 void windows_determine_and_focus_active_window(struct table* windows) {
