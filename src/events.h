@@ -1,6 +1,7 @@
 #pragma once
 #include <CoreGraphics/CoreGraphics.h>
 #include <stdbool.h>
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -37,6 +38,14 @@ static inline bool overview_matches_display(int level, CGRect frame, CGRect scre
   return level == 14 && CGPointEqualToPoint(frame.origin, screen.origin)
          && frame.size.width == screen.size.width
          && frame.size.height > 0 && frame.size.height < screen.size.height;
+}
+
+// Quartz can round an animated edge a point away from its final position.
+static inline bool overview_window_settled(CGRect current, CGRect target) {
+  return fabs(CGRectGetMinX(current) - CGRectGetMinX(target)) <= 1
+      && fabs(CGRectGetMaxX(current) - CGRectGetMaxX(target)) <= 1
+      && fabs(CGRectGetMinY(current) - CGRectGetMinY(target)) <= 1
+      && fabs(CGRectGetMaxY(current) - CGRectGetMaxY(target)) <= 1;
 }
 
 bool mission_control_active(void);
