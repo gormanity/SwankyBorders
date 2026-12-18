@@ -93,6 +93,13 @@ struct border {
   struct settings setting_override;
 };
 
+static inline int border_sub_level(const struct border* border,
+                                   const struct settings* settings, int level) {
+  if (settings->border_order == BORDER_ORDER_ABOVE && border->focused
+      && !border->is_proxy && level < INT32_MAX) return level + 1;
+  return level;
+}
+
 struct border* border_create();
 void border_destroy(struct border* border);
 

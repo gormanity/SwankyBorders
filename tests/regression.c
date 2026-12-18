@@ -46,6 +46,16 @@ int main(void) {
   assert(empty && CFArrayGetCount(empty) == 0);
   CFRelease(empty);
 
+  struct border b = { .focused = true };
+  assert(border_sub_level(&b, &g_settings, 2) == 2);
+  g_settings.border_order = BORDER_ORDER_ABOVE;
+  assert(border_sub_level(&b, &g_settings, 2) == 3);
+  assert(border_sub_level(&b, &g_settings, INT32_MAX) == INT32_MAX);
+  b.is_proxy = true;
+  assert(border_sub_level(&b, &g_settings, 2) == 2);
+  b.is_proxy = b.focused = false;
+  assert(border_sub_level(&b, &g_settings, 2) == 2);
+
   table_free(&g_windows);
   table_free(&g_blacklist);
   table_free(&g_whitelist);

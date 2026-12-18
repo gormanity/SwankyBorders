@@ -203,6 +203,10 @@ void border_update_internal(struct border* border, struct settings* settings) {
   int level = window_level(cid, border->target_wid);
   int sub_level = window_sub_level(cid, border->target_wid);
 
+  // Keep the focused overlay above apps that repeatedly order themselves
+  // front (e.g. Firefox on each keystroke), without raising inactive borders.
+  sub_level = border_sub_level(border, settings, sub_level);
+
   if (!border->wid) {
     border_create_window(border,
                          frame,
