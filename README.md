@@ -1,4 +1,4 @@
-# SwankyBorders
+# <img src="images/swankyborders.png" width="56" height="56" align="absmiddle" alt=""> SwankyBorders
 
 <img align="right" width="50%" src="images/screenshot.png" alt="Screenshot">
 
