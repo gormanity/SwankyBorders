@@ -13,8 +13,6 @@ leave the overview or cancel a swipe. The executable is still called
 
 ### Install with Homebrew
 
-With the Xcode Command Line Tools installed, run:
-
 ```bash
 brew install gormanity/tap/swankyborders
 ```
@@ -28,6 +26,18 @@ Keep your existing window manager or login launcher if it already starts
 ```bash
 brew services start swankyborders
 ```
+
+### Install with mise
+
+For releases with a signed Packslip manifest, choose this instead of Homebrew:
+
+```bash
+mise use -g packslip:github.com/gormanity/SwankyBorders@latest
+borders --version
+```
+
+Use the installed executable path from `mise which borders` in your window
+manager or login launcher. Start only one copy of `borders`.
 
 ### Build from source
 

@@ -1,7 +1,8 @@
-name: macOS regression tests
+name: macOS tests and release
 on:
   push:
     branches: [patched]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -18,3 +19,61 @@ jobs:
           persist-credentials: false
       - run: make all debug
       - run: make test
+      - name: Package and verify both macOS architectures
+        run: |
+          make package
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            cp "release/notes/${GITHUB_REF_NAME#v}.md" bin/dist/release-notes.md
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        with:
+          name: distribution
+          path: bin/dist/*
+          if-no-files-found: error
+
+  sign:
+    needs: regression
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'gormanity/SwankyBorders'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distribution
+          path: dist
+      - name: Sign and verify both macOS archives
+        uses: jdx/packslip@a7e9e3f5f813570fac1f36705974c97199b21c0e # v1.13.0
+        with:
+          artifacts: dist/swankyborders-*-apple-darwin.tar.gz
+          bin: borders
+          upload: false
+          out: dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-distribution
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-distribution
+          path: dist
+      - name: Publish verified archives and signed manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" swankyborders-*-apple-darwin.tar.gz \
+            SHA256SUMS packslip.sigstore.json --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "SwankyBorders $GITHUB_REF_NAME" --notes-file release-notes.md
