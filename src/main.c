@@ -1,3 +1,4 @@
+#include "version.h"
 #include "border.h"
 #include "hashtable.h"
 #include "events.h"
@@ -172,7 +173,7 @@ void load_symbols() {
 int main(int argc, char** argv) {
   if (argc > 1 && ((strcmp(argv[1], VERSION_OPT_LONG) == 0)
                    || (strcmp(argv[1], VERSION_OPT_SHRT) == 0))) {
-    fprintf(stdout, "SwankyBorders (based on JankyBorders v%d.%d.%d)\n", MAJOR, MINOR, PATCH);
+    fprintf(stdout, "SwankyBorders v%s (based on JankyBorders v%d.%d.%d)\n", SWANKY_VERSION, MAJOR, MINOR, PATCH);
     exit(EXIT_SUCCESS);
   }
 

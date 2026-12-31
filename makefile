@@ -26,3 +26,11 @@ test: | bin
 .PHONY: test-live
 test-live:
 	bash tests/live.sh
+
+.PHONY: package
+package: | bin
+	bash tools/package.sh
+
+.PHONY: release-binary
+release-binary:
+	clang -std=c99 -O3 -arch $(ARCH) $(FILES) -o "$(OUTPUT)" $(LIBS)
